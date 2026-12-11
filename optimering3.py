@@ -1,6 +1,8 @@
 import numpy as np 
+from qpsolvers import Problem, solve_problem
+import matplotlib.pyplot as plt
 #Problemdata från matlab med rng(001130)
-#C och mu till Python 
+#C och mu till Python
 
 def matris_C():
     """Kovariansmatris C, 8x8"""
@@ -15,9 +17,74 @@ def matris_C():
               ])
     return matris
 
+def vektor_e():
+    return np.array([1,1,1,1,1,1,1,1])
 
-def mu():
-    """mu, 8x1"""
-    np.array([3,4,5,6,7,8,9,10])
+def vektor_mu():
+    """Förväntade avkastning, mu 8x1"""
+    vek_mu = np.array([3,4,5,6,7,8,9,10])
+    return vek_mu
 
-    
+def linjär_q():
+    """Linjärterm saknas i målfunktionen, sätter vektor med 0:or till solvern"""
+    q = np.zeros(8)
+    return q
+
+def förväntad_avkastning_r():
+    vektor_r = np.linspace(3,9,25)
+    return vektor_r
+
+C = matris_C()
+mu = vektor_mu().reshape(1,8) #Motsvarande A i solvern
+e = vektor_e().reshape(1,8)
+q = linjär_q()
+r = förväntad_avkastning_r() #Motsvarande b i solvern
+G = e
+h = np.array([1])
+lb = np.zeros(8)
+
+#Lösning modifierat problem 
+lista_x = []
+lista_u = []
+lista_v = []
+lista_sigma_x = []
+lista_y = []
+lista_mu_x = []
+
+for avkastning in r:
+    problem = Problem(C,q,G,h,mu,np.array([avkastning]),lb,)
+    lösning = solve_problem(problem, solver="quadprog")
+    x = lösning.x
+    sigma_x = np.sqrt(x.T@C@x)
+    u = -lösning.y[0]
+    v = lösning.z[0]
+    y = -lösning.z_box
+    mu_x = mu@x
+    lista_u.append(u)
+    lista_x.append(x)
+    lista_sigma_x.append(sigma_x)
+    lista_v.append(v)
+    lista_y.append(y)
+    lista_mu_x.append(mu_x)
+
+#Ursprungligt problem 
+sigma_ursprung = []
+mu_x_ursprung_lista = []
+A = np.vstack([mu,e])
+for värde in r:
+    b = np.array([värde,1])
+    ursprungsproblem = Problem(C,q,A=A,b=b,lb=lb)
+    lösning_ursprung = solve_problem(ursprungsproblem, solver="quadprog")
+    x_ursprung = lösning_ursprung.x
+    sigma = np.sqrt(x_ursprung.T@C@x_ursprung)
+    mu_x_ursprung = mu@x_ursprung
+    sigma_ursprung.append(sigma)
+    mu_x_ursprung_lista.append(mu_x_ursprung)
+
+plt.plot(sigma_ursprung, mu_x_ursprung_lista, color='red', label ="Ursprungliga problemet", marker = "o")
+plt.plot(lista_sigma_x, lista_mu_x, color='blue', label ="Modifierade problemet", marker = ".")
+plt.xlabel("σ(x)")
+plt.ylabel("μ(x)")
+plt.legend()
+plt.grid()
+plt.show()
